@@ -1,0 +1,43 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>{% block title %}MeetConnect{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="{% url 'dashboard' %}">
+        <span class="brand-mark">M</span>
+        <span>MeetConnect</span>
+      </a>
+      {% if user.is_authenticated %}
+      <nav class="top-actions">
+        <span class="user-chip">{{ user.username|slice:':1'|upper }} <span>{{ user.username }}</span></span>
+        <form method="post" action="{% url 'logout' %}">
+          {% csrf_token %}
+          <button class="btn btn-ghost btn-sm" type="submit">Log out</button>
+        </form>
+      </nav>
+      {% endif %}
+    </header>
+
+    {% if messages %}
+    <div class="flash-stack">
+      {% for message in messages %}
+      <div class="flash flash-{{ message.tags|default:'info' }}">{{ message }}</div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <main class="page-wrap">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

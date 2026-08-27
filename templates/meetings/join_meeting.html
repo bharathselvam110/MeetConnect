@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}Join meeting · MeetConnect{% endblock %}
+{% block content %}
+<section class="form-page narrow-page">
+  <a class="back-link" href="{% url 'dashboard' %}">← Dashboard</a>
+  <div class="card form-card center-card">
+    <div class="join-icon">⌁</div>
+    <div class="card-heading">
+      <span class="eyebrow">Join</span>
+      <h1>Enter meeting code</h1>
+      <p>Ask the host for the 8-character MeetConnect code.</p>
+    </div>
+    {% if error %}<div class="form-error">{{ error }}</div>{% endif %}
+    <form method="post" class="stack-form">
+      {% csrf_token %}
+      <input class="input code-input" name="meeting_code" maxlength="12" autocomplete="off" placeholder="AB12CD34" autofocus required>
+      <button class="btn btn-primary btn-block" type="submit">Join meeting</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,107 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}{{ meeting.title }} · MeetConnect{% endblock %}
+{% block content %}
+<section class="room-page" id="meetingRoom"
+  data-chat-url="{% url 'chat_messages' meeting.meeting_code %}"
+  data-send-url="{% url 'send_chat' meeting.meeting_code %}"
+  data-participants-url="{% url 'participants_status' meeting.meeting_code %}"
+  data-note-url="{% url 'save_note' meeting.meeting_code %}">
+
+  <div class="room-heading">
+    <div>
+      <div class="room-kicker"><span class="live-dot"></span> Live meeting</div>
+      <h1>{{ meeting.title }}</h1>
+      <p>{{ meeting.description|default:'No agenda provided.' }}</p>
+    </div>
+    <div class="room-code-box">
+      <span>Meeting code</span>
+      <strong id="meetingCode">{{ meeting.meeting_code }}</strong>
+      <button class="icon-text-btn" id="copyCodeBtn" type="button">Copy invite</button>
+    </div>
+  </div>
+
+  <div class="room-grid">
+    <div class="room-main">
+      <section class="video-stage card">
+        <video id="localVideo" autoplay muted playsinline></video>
+        <div class="video-placeholder" id="videoPlaceholder">
+          <div class="avatar-xl">{{ user.username|slice:':1'|upper }}</div>
+          <strong>{{ user.username }}</strong>
+          <span>Camera preview is off</span>
+        </div>
+        <div class="video-badge">You</div>
+      </section>
+
+      <div class="meeting-controls card">
+        <button class="control-btn" id="cameraBtn" type="button"><span>▣</span><small>Camera</small></button>
+        <button class="control-btn" id="micBtn" type="button"><span>◉</span><small>Microphone</small></button>
+        <button class="control-btn" id="screenBtn" type="button"><span>▤</span><small>Share screen</small></button>
+        <button class="control-btn" id="copyBtn" type="button"><span>⧉</span><small>Copy link</small></button>
+        {% if is_host %}
+        <form method="post" action="{% url 'end_meeting' meeting.meeting_code %}" onsubmit="return confirm('End this meeting for everyone?');">
+          {% csrf_token %}<button class="control-btn danger-control" type="submit"><span>■</span><small>End meeting</small></button>
+        </form>
+        {% else %}
+        <form method="post" action="{% url 'leave_meeting' meeting.meeting_code %}">
+          {% csrf_token %}<button class="control-btn danger-control" type="submit"><span>↗</span><small>Leave</small></button>
+        </form>
+        {% endif %}
+      </div>
+
+      <div class="room-info-note">Camera, microphone and screen share in this starter are local browser controls. Multi-user video requires WebRTC signaling/TURN infrastructure.</div>
+    </div>
+
+    <aside class="room-side">
+      <section class="card side-card participants-card">
+        <div class="side-card-header">
+          <h2>Participants</h2>
+          <span class="count-badge" id="participantCount">{{ participants|length }}</span>
+        </div>
+        <div class="participant-list" id="participantList">
+          {% for row in participants %}
+          <div class="participant-row"><span class="avatar-sm">{{ row.user.username|slice:':1'|upper }}</span><span>{{ row.user.username }}</span>{% if row.user_id == meeting.host_id %}<small>Host</small>{% endif %}</div>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="card side-card chat-card">
+        <div class="side-card-header"><h2>Meeting chat</h2><span class="muted tiny">Auto refresh</span></div>
+        <div class="chat-list" id="chatList">
+          {% for msg in chat_messages %}
+          <div class="chat-message {% if msg.sender_id == user.id %}mine{% endif %}" data-message-id="{{ msg.id }}">
+            <div><strong>{{ msg.sender.username }}</strong><time>{{ msg.timestamp|date:'h:i A' }}</time></div>
+            <p>{{ msg.message }}</p>
+          </div>
+          {% empty %}<div class="chat-empty" id="chatEmpty">No messages yet. Say hello.</div>{% endfor %}
+        </div>
+        <form method="post" action="{% url 'send_chat' meeting.meeting_code %}" class="chat-form" id="chatForm">
+          {% csrf_token %}
+          <input class="input" name="message" maxlength="1000" placeholder="Type a message…" autocomplete="off" required>
+          <button class="btn btn-primary" type="submit">Send</button>
+        </form>
+      </section>
+    </aside>
+  </div>
+
+  <section class="card notes-card">
+    <div class="notes-heading">
+      <div><span class="eyebrow">Private</span><h2>My meeting notes</h2><p>Only your account can access these notes.</p></div>
+      <a class="btn btn-secondary btn-sm" href="{% url 'notes_pdf' meeting.meeting_code %}">Download notes PDF</a>
+    </div>
+    <form method="post" action="{% url 'save_note' meeting.meeting_code %}" id="notesForm">
+      {% csrf_token %}
+      <textarea class="input notes-area" name="content" maxlength="20000" placeholder="Write decisions, action items and follow-ups…">{{ note.content }}</textarea>
+      <div class="notes-footer"><span id="noteStatus" class="muted tiny">Saved {{ note.updated_at|date:'h:i A' }}</span><button class="btn btn-primary btn-sm" type="submit">Save notes</button></div>
+    </form>
+  </section>
+
+  {% if is_host %}
+  <section class="host-tools card">
+    <div><span class="eyebrow">Host tools</span><h2>Attendance report</h2><p>Download join and leave timestamps as a PDF.</p></div>
+    <a class="btn btn-secondary" href="{% url 'attendance_pdf' meeting.meeting_code %}">Download attendance PDF</a>
+  </section>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/meeting_room.js' %}" defer></script>{% endblock %}

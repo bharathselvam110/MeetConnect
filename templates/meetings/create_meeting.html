@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}Create meeting · MeetConnect{% endblock %}
+{% block content %}
+<section class="form-page">
+  <a class="back-link" href="{% url 'dashboard' %}">← Dashboard</a>
+  <div class="card form-card">
+    <div class="card-heading">
+      <span class="eyebrow">Host</span>
+      <h1>Create a meeting</h1>
+      <p>You’ll get a shareable meeting code after creation.</p>
+    </div>
+    <form method="post" class="stack-form">
+      {% csrf_token %}
+      {% for field in form %}
+      <label>{{ field.label }} {{ field }}
+        {% if field.help_text %}<small class="help-text">{{ field.help_text }}</small>{% endif %}
+        {% if field.errors %}<span class="field-error">{{ field.errors|striptags }}</span>{% endif %}
+      </label>
+      {% endfor %}
+      <div class="form-actions">
+        <a class="btn btn-ghost" href="{% url 'dashboard' %}">Cancel</a>
+        <button class="btn btn-primary" type="submit">Create & enter room</button>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}

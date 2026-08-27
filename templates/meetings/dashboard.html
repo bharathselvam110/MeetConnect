@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard · MeetConnect{% endblock %}
+{% block content %}
+<section class="hero-panel">
+  <div>
+    <span class="eyebrow">Dashboard</span>
+    <h1>Good to see you, {{ user.username }}.</h1>
+    <p>Start a new meeting or join an existing room with a meeting code.</p>
+  </div>
+  <div class="hero-actions">
+    <a class="btn btn-primary" href="{% url 'create_meeting' %}">＋ New meeting</a>
+    <a class="btn btn-secondary" href="{% url 'join_meeting' %}">Join with code</a>
+  </div>
+</section>
+
+<section class="stats-grid">
+  <article class="stat-card"><span>Hosted</span><strong>{{ hosted_count }}</strong><small>Total meetings you created</small></article>
+  <article class="stat-card"><span>Joined</span><strong>{{ joined_count }}</strong><small>Other meetings attended</small></article>
+  <article class="stat-card"><span>Active</span><strong>{{ active_count }}</strong><small>Meetings still open</small></article>
+</section>
+
+<section class="section-block">
+  <div class="section-title-row">
+    <div><span class="eyebrow">Recent</span><h2>Your meetings</h2></div>
+  </div>
+
+  {% if meetings %}
+  <div class="meeting-grid">
+    {% for meeting in meetings %}
+    <article class="meeting-card">
+      <div class="meeting-card-top">
+        <span class="status-pill {% if meeting.is_active %}status-live{% else %}status-ended{% endif %}">{% if meeting.is_active %}Active{% else %}Ended{% endif %}</span>
+        {% if meeting.host_id == user.id %}<span class="role-pill">Host</span>{% else %}<span class="role-pill">Participant</span>{% endif %}
+      </div>
+      <h3>{{ meeting.title }}</h3>
+      <p class="muted clamp-2">{{ meeting.description|default:'No description added.' }}</p>
+      <div class="meeting-meta">
+        <span>Code <strong>{{ meeting.meeting_code }}</strong></span>
+        <span>{% if meeting.scheduled_at %}{{ meeting.scheduled_at|date:'d M Y · h:i A' }}{% else %}Created {{ meeting.created_at|date:'d M Y' }}{% endif %}</span>
+      </div>
+      <div class="meeting-card-actions">
+        {% if meeting.is_active %}<a class="btn btn-secondary btn-sm" href="{% url 'meeting_room' meeting.meeting_code %}">Open room</a>{% endif %}
+        {% if meeting.host_id == user.id %}<a class="btn btn-ghost btn-sm" href="{% url 'attendance_pdf' meeting.meeting_code %}">Attendance PDF</a>{% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">◎</div>
+    <h3>No meetings yet</h3>
+    <p>Create your first room or join one using a meeting code.</p>
+    <a class="btn btn-primary" href="{% url 'create_meeting' %}">Create meeting</a>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

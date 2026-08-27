@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: meetconnect
+    runtime: python
+    buildCommand: ./build.sh
+    startCommand: python manage.py migrate && gunicorn meetconnect.wsgi:application
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "False"
+      - key: DATABASE_URL
+        sync: false
