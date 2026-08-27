@@ -68,3 +68,21 @@ git add .
 git commit -m "Improve MeetConnect"
 git push origin main
 ```
+
+
+## Auto notes + AI summary
+
+- Notes auto-save about 1.2 seconds after you stop typing.
+- **Start auto notes** uses the browser Web Speech recognition API (best in current Chrome/Edge) to append recognized speech to your private notes.
+- **Generate AI summary** summarizes your private notes and the latest meeting chat.
+- Set `OPENAI_API_KEY` in `.env` locally or in Render Environment variables to enable OpenAI summaries.
+- Optional: set `OPENAI_MODEL` (default: `gpt-5-mini`).
+- Without an API key, MeetConnect generates a basic local fallback summary so the button still works.
+
+After updating an existing installation, run:
+
+```powershell
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py runserver
+```

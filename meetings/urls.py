@@ -14,4 +14,5 @@ urlpatterns = [
     path('meeting/<str:code>/participants/', views.participants_status, name='participants_status'),
     path('meeting/<str:code>/attendance.pdf', views.attendance_pdf, name='attendance_pdf'),
     path('meeting/<str:code>/notes.pdf', views.notes_pdf, name='notes_pdf'),
+    path('meeting/<str:code>/summary/generate/', views.generate_summary, name='generate_summary'),
 ]

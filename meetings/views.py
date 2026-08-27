@@ -1,5 +1,6 @@
 from io import BytesIO
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -12,7 +13,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
 from .forms import MeetingForm
-from .models import Attendance, ChatMessage, Meeting, MeetingNote
+from .models import Attendance, ChatMessage, Meeting, MeetingNote, MeetingSummary
 
 
 def _meeting_or_404(code):
@@ -98,6 +99,7 @@ def meeting_room(request, code):
         Attendance.objects.create(meeting=meeting, user=request.user)
 
     note, _ = MeetingNote.objects.get_or_create(meeting=meeting, user=request.user)
+    summary, _ = MeetingSummary.objects.get_or_create(meeting=meeting, user=request.user)
     chat = list(meeting.messages.select_related('sender').order_by('-id')[:50])
     chat.reverse()
 
@@ -116,6 +118,7 @@ def meeting_room(request, code):
     return render(request, 'meetings/meeting_room.html', {
         'meeting': meeting,
         'note': note,
+        'summary': summary,
         'chat_messages': chat,
         'participants': participants,
         'is_host': meeting.host_id == request.user.id,
@@ -340,3 +343,116 @@ def notes_pdf(request, code):
     pdf.drawText(text_obj)
     pdf.save()
     return _pdf_response(buffer, f'{meeting.meeting_code}_notes.pdf')
+
+
+def _local_meeting_summary(meeting, note_text, chat_rows):
+    """Small dependency-free fallback when no OpenAI key is configured."""
+    messages_text = [f'{row.sender.username}: {row.message}' for row in chat_rows]
+    combined = '\n'.join([note_text.strip(), *messages_text]).strip()
+    if not combined:
+        return (
+            '## Meeting summary\n'
+            'No notes or chat messages are available yet.\n\n'
+            '## Key points\n- Add notes or chat messages, then generate the summary again.\n\n'
+            '## Action items\n- None captured yet.'
+        )
+
+    chunks = []
+    seen = set()
+    for raw in combined.replace('\r', '').split('\n'):
+        line = ' '.join(raw.split()).strip(' -•\t')
+        if len(line) < 8:
+            continue
+        key = line.lower()
+        if key not in seen:
+            chunks.append(line[:240])
+            seen.add(key)
+        if len(chunks) >= 8:
+            break
+
+    key_points = chunks[:5] or ['Meeting content was captured.']
+    action_words = ('todo', 'action', 'follow up', 'follow-up', 'need to', 'will ', 'should ', 'must ', 'deadline', 'assign')
+    action_items = [line for line in chunks if any(word in line.lower() for word in action_words)][:5]
+
+    lines = [
+        '## Meeting summary',
+        f'{meeting.title}: ' + (key_points[0][:180] if key_points else 'Meeting notes captured.'),
+        '',
+        '## Key points',
+        *[f'- {item}' for item in key_points],
+        '',
+        '## Action items',
+        *([f'- {item}' for item in action_items] if action_items else ['- No explicit action items detected.']),
+    ]
+    return '\n'.join(lines)[:12000]
+
+
+def _openai_meeting_summary(meeting, note_text, chat_rows):
+    from openai import OpenAI
+
+    chat_text = '\n'.join(
+        f'[{timezone.localtime(row.timestamp).strftime("%H:%M")}] {row.sender.username}: {row.message}'
+        for row in chat_rows
+    )
+    source = (
+        f'Meeting title: {meeting.title}\n'
+        f'Agenda/description: {meeting.description or "Not provided"}\n\n'
+        f'Private notes:\n{note_text or "No private notes."}\n\n'
+        f'Meeting chat:\n{chat_text or "No chat messages."}'
+    )[:24000]
+
+    client = OpenAI(api_key=settings.OPENAI_API_KEY)
+    response = client.responses.create(
+        model=settings.OPENAI_MODEL,
+        instructions=(
+            'You summarize meeting content. Use only the supplied notes and chat. '
+            'Do not invent decisions, owners, dates, or facts. Return concise Markdown with exactly these sections: '
+            '## Meeting summary, ## Key points, ## Decisions, ## Action items, ## Follow-ups. '
+            'Use bullets where helpful. If a section has no evidence, write "- None captured."'
+        ),
+        input=source,
+        max_output_tokens=900,
+    )
+    return (response.output_text or '').strip()[:12000]
+
+
+@login_required
+@require_POST
+def generate_summary(request, code):
+    meeting = _meeting_or_404(code)
+    if not _is_participant(meeting, request.user):
+        raise PermissionDenied
+
+    note, _ = MeetingNote.objects.get_or_create(meeting=meeting, user=request.user)
+    chat_rows = list(
+        meeting.messages.select_related('sender').order_by('-id')[:120]
+    )
+    chat_rows.reverse()
+
+    source = 'local'
+    warning = ''
+    if settings.OPENAI_API_KEY:
+        try:
+            content = _openai_meeting_summary(meeting, note.content, chat_rows)
+            if not content:
+                raise ValueError('Empty summary returned by provider.')
+            source = 'openai'
+        except Exception:
+            content = _local_meeting_summary(meeting, note.content, chat_rows)
+            warning = 'OpenAI summary was unavailable, so a local fallback summary was generated.'
+    else:
+        content = _local_meeting_summary(meeting, note.content, chat_rows)
+        warning = 'Add OPENAI_API_KEY to your environment to enable the OpenAI-powered summary.'
+
+    summary, _ = MeetingSummary.objects.get_or_create(meeting=meeting, user=request.user)
+    summary.content = content
+    summary.source = source
+    summary.save()
+
+    return JsonResponse({
+        'ok': True,
+        'summary': summary.content,
+        'source': summary.source,
+        'updated_at': timezone.localtime(summary.updated_at).strftime('%I:%M %p'),
+        'warning': warning,
+    })

@@ -69,3 +69,19 @@ class ChatMessage(models.Model):
     class Meta:
         ordering = ['timestamp']
         indexes = [models.Index(fields=['meeting', 'timestamp'])]
+
+
+class MeetingSummary(models.Model):
+    meeting = models.ForeignKey(Meeting, on_delete=models.CASCADE, related_name='summaries')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    content = models.TextField(blank=True, max_length=12000)
+    source = models.CharField(max_length=20, default='local')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['meeting', 'user'], name='unique_meeting_summary_per_user')
+        ]
+
+    def __str__(self):
+        return f'Summary for {self.user} - {self.meeting.meeting_code}'

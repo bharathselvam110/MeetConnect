@@ -222,3 +222,22 @@ p { color: var(--muted); line-height: 1.65; }
   .chat-card { min-height: 360px; }
   .feature-row { display: grid; }
 }
+
+/* Auto notes + AI summary */
+.notes-actions, .summary-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+#speechNotesBtn.active { background: #fee2e2; border-color: #fecaca; color: #b91c1c; }
+.speech-hint { margin-top: 8px; }
+.ai-summary-card { padding: 20px; box-shadow: none; }
+.ai-summary-heading { display: flex; justify-content: space-between; gap: 20px; align-items: center; }
+.ai-summary-heading h2 { margin-bottom: 4px; }
+.ai-summary-heading p { margin-bottom: 0; font-size: 13px; max-width: 680px; }
+.summary-status { margin-top: 12px; padding: 9px 11px; border-radius: 10px; background: #f8fafc; border: 1px solid var(--line); }
+.summary-output { margin: 12px 0 0; padding: 16px; min-height: 150px; max-height: 440px; overflow: auto; white-space: pre-wrap; word-break: break-word; border: 1px solid var(--line); border-radius: 14px; background: #0f172a; color: #e2e8f0; font: 13px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.summary-output.empty { color: #94a3b8; display: grid; place-items: center; }
+.summary-actions .btn:disabled, .notes-actions .btn:disabled { opacity: .55; cursor: not-allowed; }
+
+@media (max-width: 680px) {
+  .ai-summary-heading { flex-direction: column; align-items: stretch; }
+  .notes-actions, .summary-actions { justify-content: stretch; }
+  .notes-actions .btn, .summary-actions .btn { flex: 1 1 auto; }
+}

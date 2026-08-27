@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Attendance, ChatMessage, Meeting, MeetingNote
+from .models import Attendance, ChatMessage, Meeting, MeetingNote, MeetingSummary
 
 
 @admin.register(Meeting)
@@ -12,3 +12,5 @@ class MeetingAdmin(admin.ModelAdmin):
 admin.site.register(Attendance)
 admin.site.register(MeetingNote)
 admin.site.register(ChatMessage)
+
+admin.site.register(MeetingSummary)

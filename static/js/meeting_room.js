@@ -12,15 +12,28 @@
   const chatForm = document.getElementById('chatForm');
   const chatList = document.getElementById('chatList');
   const notesForm = document.getElementById('notesForm');
+  const notesArea = document.getElementById('notesArea');
   const noteStatus = document.getElementById('noteStatus');
+  const speechNotesBtn = document.getElementById('speechNotesBtn');
+  const speechHint = document.getElementById('speechHint');
   const participantList = document.getElementById('participantList');
   const participantCount = document.getElementById('participantCount');
+  const generateSummaryBtn = document.getElementById('generateSummaryBtn');
+  const copySummaryBtn = document.getElementById('copySummaryBtn');
+  const addSummaryToNotesBtn = document.getElementById('addSummaryToNotesBtn');
+  const summaryOutput = document.getElementById('summaryOutput');
+  const summaryStatus = document.getElementById('summaryStatus');
 
   let mediaStream = null;
   let displayStream = null;
   let lastMessageId = 0;
+  let noteSaveTimer = null;
+  let noteSaving = false;
+  let noteDirty = false;
+  let recognition = null;
+  let speechActive = false;
 
-  const initialMessages = chatList.querySelectorAll('[data-message-id]');
+  const initialMessages = chatList?.querySelectorAll('[data-message-id]') || [];
   if (initialMessages.length) {
     lastMessageId = Number(initialMessages[initialMessages.length - 1].dataset.messageId || 0);
     chatList.scrollTop = chatList.scrollHeight;
@@ -117,7 +130,7 @@
   }
 
   function appendMessage(message) {
-    if (chatList.querySelector(`[data-message-id="${message.id}"]`)) return;
+    if (!chatList || chatList.querySelector(`[data-message-id="${message.id}"]`)) return;
     document.getElementById('chatEmpty')?.remove();
     const item = document.createElement('div');
     item.className = `chat-message${message.mine ? ' mine' : ''}`;
@@ -173,18 +186,153 @@
     } catch (_) {}
   }
 
-  notesForm?.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    noteStatus.textContent = 'Saving…';
+  async function saveNotes({silent = false} = {}) {
+    if (!notesForm || !notesArea || noteSaving) return true;
+    noteSaving = true;
+    if (!silent) noteStatus.textContent = 'Saving…';
     try {
       const response = await fetch(room.dataset.noteUrl, {
         method: 'POST', body: new FormData(notesForm), headers: {'X-Requested-With': 'XMLHttpRequest'}
       });
       if (!response.ok) throw new Error();
-      noteStatus.textContent = 'Saved just now';
+      noteDirty = false;
+      noteStatus.textContent = 'Auto-saved just now';
+      return true;
     } catch (_) {
-      noteStatus.textContent = 'Save failed — try again';
+      noteStatus.textContent = 'Auto-save failed — click Save now';
+      return false;
+    } finally {
+      noteSaving = false;
     }
+  }
+
+  notesForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    await saveNotes();
+  });
+
+  notesArea?.addEventListener('input', () => {
+    noteDirty = true;
+    noteStatus.textContent = 'Unsaved changes…';
+    clearTimeout(noteSaveTimer);
+    noteSaveTimer = setTimeout(() => saveNotes(), 1200);
+  });
+
+  function appendSpeechText(text) {
+    if (!notesArea || !text.trim()) return;
+    const separator = notesArea.value.trim() ? '\n' : '';
+    notesArea.value = `${notesArea.value}${separator}${text.trim()}`.slice(0, 20000);
+    notesArea.dispatchEvent(new Event('input', {bubbles: true}));
+    notesArea.scrollTop = notesArea.scrollHeight;
+  }
+
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SpeechRecognition && speechNotesBtn) {
+    recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = navigator.language || 'en-IN';
+
+    recognition.onresult = (event) => {
+      let finalText = '';
+      let interimText = '';
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        const text = event.results[i][0].transcript;
+        if (event.results[i].isFinal) finalText += text;
+        else interimText += text;
+      }
+      if (finalText.trim()) appendSpeechText(finalText);
+      if (interimText.trim()) noteStatus.textContent = `Listening: ${interimText.trim().slice(0, 70)}…`;
+    };
+
+    recognition.onerror = (event) => {
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        speechActive = false;
+        speechNotesBtn.textContent = '🎙 Start auto notes';
+        speechNotesBtn.classList.remove('active');
+        speechHint.textContent = 'Microphone/speech permission was blocked. Allow it in the browser to use speech notes.';
+      }
+    };
+
+    recognition.onend = () => {
+      if (speechActive) {
+        try { recognition.start(); } catch (_) {}
+      }
+    };
+
+    speechNotesBtn.addEventListener('click', () => {
+      if (!speechActive) {
+        speechActive = true;
+        speechNotesBtn.textContent = '⏹ Stop auto notes';
+        speechNotesBtn.classList.add('active');
+        speechHint.textContent = 'Listening… final recognized phrases are appended to your private notes and auto-saved.';
+        try { recognition.start(); } catch (_) {}
+      } else {
+        speechActive = false;
+        speechNotesBtn.textContent = '🎙 Start auto notes';
+        speechNotesBtn.classList.remove('active');
+        speechHint.textContent = 'Speech notes stopped.';
+        try { recognition.stop(); } catch (_) {}
+      }
+    });
+  } else if (speechNotesBtn) {
+    speechNotesBtn.disabled = true;
+    speechNotesBtn.textContent = 'Speech notes unavailable';
+    speechHint.textContent = 'This browser does not support the Web Speech recognition API. Try current Chrome or Edge.';
+  }
+
+  async function generateSummary() {
+    if (!generateSummaryBtn) return;
+    if (noteDirty) await saveNotes({silent: true});
+
+    generateSummaryBtn.disabled = true;
+    generateSummaryBtn.textContent = 'Generating…';
+    summaryStatus.textContent = 'Reading your notes and meeting chat…';
+
+    const data = new FormData();
+    const csrf = notesForm?.querySelector('input[name="csrfmiddlewaretoken"]')?.value;
+    if (csrf) data.append('csrfmiddlewaretoken', csrf);
+
+    try {
+      const response = await fetch(room.dataset.summaryUrl, {
+        method: 'POST', body: data, headers: {'X-Requested-With': 'XMLHttpRequest'}
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) throw new Error(payload.error || 'Unable to generate summary.');
+
+      summaryOutput.textContent = payload.summary;
+      summaryOutput.classList.remove('empty');
+      summaryStatus.textContent = `Generated ${payload.updated_at} · ${payload.source.toUpperCase()}${payload.warning ? ` · ${payload.warning}` : ''}`;
+      copySummaryBtn.disabled = false;
+      addSummaryToNotesBtn.disabled = false;
+    } catch (err) {
+      summaryStatus.textContent = err.message || 'Unable to generate summary.';
+    } finally {
+      generateSummaryBtn.disabled = false;
+      generateSummaryBtn.textContent = '✨ Generate AI summary';
+    }
+  }
+
+  generateSummaryBtn?.addEventListener('click', generateSummary);
+
+  copySummaryBtn?.addEventListener('click', async () => {
+    const text = summaryOutput?.textContent?.trim();
+    if (!text || summaryOutput.classList.contains('empty')) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      const old = copySummaryBtn.textContent;
+      copySummaryBtn.textContent = 'Copied!';
+      setTimeout(() => copySummaryBtn.textContent = old, 1200);
+    } catch (_) {}
+  });
+
+  addSummaryToNotesBtn?.addEventListener('click', () => {
+    const text = summaryOutput?.textContent?.trim();
+    if (!text || !notesArea || summaryOutput.classList.contains('empty')) return;
+    const marker = '\n\n===== AI SUMMARY =====\n';
+    notesArea.value = `${notesArea.value.trim()}${marker}${text}`.slice(0, 20000);
+    notesArea.dispatchEvent(new Event('input', {bubbles: true}));
+    notesArea.focus();
   });
 
   setInterval(pollChat, 3000);
@@ -192,6 +340,11 @@
   pollParticipants();
 
   window.addEventListener('beforeunload', () => {
+    if (noteDirty && notesForm && navigator.sendBeacon) {
+      try { navigator.sendBeacon(room.dataset.noteUrl, new FormData(notesForm)); } catch (_) {}
+    }
+    speechActive = false;
+    try { recognition?.stop(); } catch (_) {}
     mediaStream?.getTracks().forEach(track => track.stop());
     displayStream?.getTracks().forEach(track => track.stop());
   });

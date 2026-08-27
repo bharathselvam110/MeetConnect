@@ -6,7 +6,8 @@
   data-chat-url="{% url 'chat_messages' meeting.meeting_code %}"
   data-send-url="{% url 'send_chat' meeting.meeting_code %}"
   data-participants-url="{% url 'participants_status' meeting.meeting_code %}"
-  data-note-url="{% url 'save_note' meeting.meeting_code %}">
+  data-note-url="{% url 'save_note' meeting.meeting_code %}"
+  data-summary-url="{% url 'generate_summary' meeting.meeting_code %}">
 
   <div class="room-heading">
     <div>
@@ -86,14 +87,44 @@
 
   <section class="card notes-card">
     <div class="notes-heading">
-      <div><span class="eyebrow">Private</span><h2>My meeting notes</h2><p>Only your account can access these notes.</p></div>
-      <a class="btn btn-secondary btn-sm" href="{% url 'notes_pdf' meeting.meeting_code %}">Download notes PDF</a>
+      <div>
+        <span class="eyebrow">Private · Auto-save</span>
+        <h2>My meeting notes</h2>
+        <p>Notes save automatically. You can also dictate notes in Chrome or Edge.</p>
+      </div>
+      <div class="notes-actions">
+        <button class="btn btn-secondary btn-sm" id="speechNotesBtn" type="button">🎙 Start auto notes</button>
+        <a class="btn btn-secondary btn-sm" href="{% url 'notes_pdf' meeting.meeting_code %}">Download notes PDF</a>
+      </div>
     </div>
     <form method="post" action="{% url 'save_note' meeting.meeting_code %}" id="notesForm">
       {% csrf_token %}
-      <textarea class="input notes-area" name="content" maxlength="20000" placeholder="Write decisions, action items and follow-ups…">{{ note.content }}</textarea>
-      <div class="notes-footer"><span id="noteStatus" class="muted tiny">Saved {{ note.updated_at|date:'h:i A' }}</span><button class="btn btn-primary btn-sm" type="submit">Save notes</button></div>
+      <textarea class="input notes-area" id="notesArea" name="content" maxlength="20000" placeholder="Write decisions, action items and follow-ups…">{{ note.content }}</textarea>
+      <div class="notes-footer">
+        <span id="noteStatus" class="muted tiny">Saved {{ note.updated_at|date:'h:i A' }}</span>
+        <button class="btn btn-primary btn-sm" type="submit">Save now</button>
+      </div>
     </form>
+    <div class="speech-hint muted tiny" id="speechHint">Speech notes are optional and run through your browser's speech recognition support.</div>
+  </section>
+
+  <section class="card ai-summary-card">
+    <div class="ai-summary-heading">
+      <div>
+        <span class="eyebrow">AI assistant</span>
+        <h2>Meeting summary</h2>
+        <p>Summarizes your private notes plus meeting chat. Review generated text before relying on it.</p>
+      </div>
+      <div class="summary-actions">
+        <button class="btn btn-primary btn-sm" id="generateSummaryBtn" type="button">✨ Generate AI summary</button>
+        <button class="btn btn-secondary btn-sm" id="copySummaryBtn" type="button" {% if not summary.content %}disabled{% endif %}>Copy</button>
+        <button class="btn btn-secondary btn-sm" id="addSummaryToNotesBtn" type="button" {% if not summary.content %}disabled{% endif %}>Add to notes</button>
+      </div>
+    </div>
+    <div class="summary-status muted tiny" id="summaryStatus">
+      {% if summary.content %}Last generated {{ summary.updated_at|date:'h:i A' }} · {{ summary.source|upper }}{% else %}No summary generated yet.{% endif %}
+    </div>
+    <pre class="summary-output{% if not summary.content %} empty{% endif %}" id="summaryOutput">{% if summary.content %}{{ summary.content }}{% else %}Your meeting summary will appear here.{% endif %}</pre>
   </section>
 
   {% if is_host %}
